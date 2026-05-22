@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>🍄 Pixel Dash</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:#0a0a1a;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    height:100vh;overflow:hidden;
+    font-family:'Press Start 2P',monospace;
+  }
+  #wrapper{position:relative;display:inline-block;}
+  canvas{display:block;image-rendering:pixelated;border:3px solid #ffe033;box-shadow:0 0 40px #ffe03388;}
+  #hud{
+    position:absolute;top:0;left:0;right:0;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:8px 14px;
+    background:rgba(0,0,10,0.75);
+    border-bottom:2px solid #ffe033;
+    pointer-events:none;
+    z-index:10;
+  }
+  .hud-seg{display:flex;flex-direction:column;align-items:center;gap:3px;}
+  .hud-label{font-size:6px;color:#888;letter-spacing:2px;}
+  .hud-val{font-size:12px;color:#ffe033;text-shadow:0 0 8px #ffe033;}
+  /* overlays */
+  .overlay{
+    display:none;position:absolute;inset:0;
+    align-items:center;justify-content:center;
+    background:rgba(0,0,15,0.88);backdrop-filter:blur(4px);
+    z-index:20;flex-direction:column;gap:20px;
+  }
+  .overlay.show{display:flex;}
+  .ov-box{
+    border:3px solid #ffe033;background:rgba(0,0,20,0.97);
+    padding:36px 44px;text-align:center;
+    box-shadow:0 0 50px #ffe03344;
+    animation:popIn .3s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  @keyframes popIn{from{transform:scale(0.6);opacity:0}to{transform:scale(1);opacity:1}}
+  .ov-title{font-size:22px;color:#ffe033;text-shadow:3px 3px 0 #7a5500;margin-bottom:16px;line-height:1.4;}
+  .ov-title.red{color:#ff4d6a;text-shadow:3px 3px 0 #7a0000;}
+  .ov-title.green{color:#27c93f;text-shadow:3px 3px 0 #004400;}
+  .ov-sub{font-size:9px;color:#aaa;margin-bottom:22px;line-height:1.8;}
+  .btn{
+    font-family:'Press Start 2P',monospace;font-size:10px;
+    background:#ffe033;color:#000;border:none;
+    padding:13px 28px;cursor:pointer;
+    box-shadow:4px 4px 0 #a07800;
+    transition:transform .08s,box-shadow .08s;
+  }
+  .btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #a07800;}
+  .btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #a07800;}
+  /* mobile controls */
+  #mctrl{
+    display:none;position:absolute;bottom:12px;left:0;right:0;
+    justify-content:space-between;padding:0 18px;
+    pointer-events:none;z-index:15;
+  }
+  #mctrl.show{display:flex;}
+  .dpad{display:flex;gap:8px;pointer-events:all;}
+  .mb{
+    width:58px;height:58px;border-radius:50%;
+    border:2px solid rgba(255,224,51,.5);
+    background:rgba(255,224,51,.15);
+    color:#ffe033;font-size:18px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;pointer-events:all;
+    transition:background .1s;
+  }
+  .mb:active,.mb.pressed{background:rgba(255,224,51,.38);}
+  .jb{width:68px;height:68px;font-size:22px;
+    border-color:rgba(39,201,63,.6);background:rgba(39,201,63,.15);color:#27c93f;pointer-events:all;}
+</style>
+</head>
+<body>
+<div id="wrapper">
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-seg"><span class="hud-label">SCORE</span><span class="hud-val" id="h-score">0</span></div>
+    <div class="hud-seg"><span class="hud-label">COINS</span><span class="hud-val" id="h-coins">🪙 0</span></div>
+    <div class="hud-seg"><span class="hud-label">LIVES</span><span class="hud-val" id="h-lives">❤️❤️❤️</span></div>
+  </div>
+
+  <!-- Canvas -->
+  <canvas id="c"></canvas>
+
+  <!-- START -->
+  <div class="overlay show" id="ov-start">
+    <div class="ov-box">
+      <div class="ov-title">🍄 PIXEL DASH</div>
+      <div class="ov-sub">
+        ← → &nbsp; MOVE &nbsp;|&nbsp; SPACE / ↑ &nbsp; JUMP<br>
+        STOMP enemies &nbsp;|&nbsp; REACH THE FLAG 🚩
+      </div>
+      <button class="btn" id="btn-start">START GAME</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay" id="ov-over">
+    <div class="ov-box">
+      <div class="ov-title red">GAME OVER</div>
+      <div class="ov-sub">Score: <span id="ov-score">0</span></div>
+      <button class="btn" id="btn-over">TRY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- WIN -->
+  <div class="overlay" id="ov-win">
+    <div class="ov-box">
+      <div class="ov-title green">YOU WIN! 🎉</div>
+      <div class="ov-sub">Final Score: <span id="ov-wscore">0</span></div>
+      <button class="btn" id="btn-win">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- Mobile controls -->
+  <div id="mctrl">
+    <div class="dpad">
+      <button class="mb" id="mb-l">◀</button>
+      <button class="mb" id="mb-r">▶</button>
+    </div>
+    <button class="mb jb" id="mb-j">▲</button>
+  </div>
+</div>
+
+<script>
+/***********************************************
+ * PIXEL DASH — Complete single-file platformer
+ * All logic self-contained below.
+ ***********************************************/
+
+/* ── Canvas setup ──────────────────────────── */
+const C   = document.getElementById('c');
+const ctx = C.getContext('2d');
+const WRAPPER = document.getElementById('wrapper');
+
+const BASE_W = 800, BASE_H = 480;
+let scale = 1;
+
+function resize(){
+  const maxW = window.innerWidth  - 8;
+  const maxH = window.innerHeight - 8;
+  scale = Math.min(maxW/BASE_W, maxH/BASE_H, 2);
+  C.width  = BASE_W;
+  C.height = BASE_H;
+  C.style.width  = (BASE_W*scale)+'px';
+  C.style.height = (BASE_H*scale)+'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+/* ── Constants ─────────────────────────────── */
+const G          = 0.52;   // gravity per frame
+const JUMP_V     = -12.5;  // jump impulse
+const SPD        = 3.8;    // walk speed
+const FRICTION   = 0.80;   // horizontal damping (air)
+const GFRICTION  = 0.70;   // ground friction
+const TILE       = 32;
+const WORLD_W    = 4800;
+const GROUND_Y   = 400;    // y of ground top surface
+const INV_FRAMES = 110;    // invincibility frames after hit
+
+/* ── Input ─────────────────────────────────── */
+const KEY = { left:false, right:false, jump:false, jumpEaten:false };
+window.addEventListener('keydown', e=>{
+  if(e.code==='ArrowLeft' ||e.code==='KeyA') KEY.left=true;
+  if(e.code==='ArrowRight'||e.code==='KeyD') KEY.right=true;
+  if((e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space')&&!KEY.jumpEaten) KEY.jump=true;
+  if(e.code==='Space') e.preventDefault();
+});
+window.addEventListener('keyup', e=>{
+  if(e.code==='ArrowLeft' ||e.code==='KeyA') KEY.left=false;
+  if(e.code==='ArrowRight'||e.code==='KeyD') KEY.right=false;
+  if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space'){KEY.jump=false;KEY.jumpEaten=false;}
+});
+
+/* Mobile */
+if('ontouchstart' in window) document.getElementById('mctrl').classList.add('show');
+function mbind(id,prop){
+  const el=document.getElementById(id);
+  const on=()=>{KEY[prop]=true;el.classList.add('pressed');};
+  const off=()=>{KEY[prop]=false;KEY.jumpEaten=false;el.classList.remove('pressed');};
+  el.addEventListener('touchstart',e=>{e.preventDefault();on();},{passive:false});
+  el.addEventListener('touchend',  e=>{e.preventDefault();off();},{passive:false});
+  el.addEventListener('mousedown', on);
+  el.addEventListener('mouseup',   off);
+}
+mbind('mb-l','left'); mbind('mb-r','right'); mbind('mb-j','jump');
+
+/* ── Game state ─────────────────────────────── */
+let phase='start'; // 'start'|'play'|'over'|'win'
+let score=0, coins=0, lives=3;
+let tick=0;
+let camX=0;
+let player, platforms, enemies, coinList, particles, goalX;
+
+/* ── Overlay helpers ────────────────────────── */
+function showOv(id){ document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('show')); if(id) document.getElementById(id).classList.add('show'); }
+
+document.getElementById('btn-start').onclick=startGame;
+document.getElementById('btn-over' ).onclick=startGame;
+document.getElementById('btn-win'  ).onclick=startGame;
+
+/* ── HUD ────────────────────────────────────── */
+function hudUpdate(){
+  document.getElementById('h-score').textContent=score;
+  document.getElementById('h-coins').textContent='🪙 '+coins;
+  document.getElementById('h-lives').textContent='❤️'.repeat(Math.max(0,lives));
+}
+
+/* ══════════════════════════════════════════════
+   LEVEL BUILDER
+══════════════════════════════════════════════ */
+function buildLevel(){
+  const plats=[];
+  const T=TILE, G=GROUND_Y;
+
+  // Ground segments (with gaps)
+  const gsegs=[[0,620],[680,400],[1120,580],[1740,480],[2260,700],[3000,500],[3540,600],[4100,750]];
+  gsegs.forEach(([x,w])=>plats.push({x,y:G,w,h:200,c:'#5c3a1e',top:'#27ae60'}));
+
+  // Floating platforms
+  const fps=[
+    [280,G-110,110],[460,G-190,100],[720,G-130,120],[920,G-240,100],
+    [1180,G-140,130],[1380,G-240,100],[1560,G-170,120],
+    [1800,G-120,130],[2000,G-210,100],[2200,G-300,120],
+    [2420,G-150,130],[2650,G-260,100],[2880,G-190,120],
+    [3060,G-140,130],[3260,G-220,100],[3480,G-160,120],
+    [3700,G-140,130],[3900,G-240,110],[4100,G-160,140],
+    [4300,G-120,130],[4480,G-200,110],
+  ];
+  const pcols=['#2ecc71','#2980b9','#8e44ad','#e67e22','#16a085'];
+  fps.forEach(([x,y,w],i)=>plats.push({x,y,w,h:T,c:pcols[i%pcols.length],top:pcols[i%pcols.length]}));
+
+  // Coins
+  const clist=[];
+  const addRow=(sx,y,n,gap=44)=>{for(let i=0;i<n;i++)clist.push({x:sx+i*gap,y,w:18,h:18,got:false,bob:Math.random()*Math.PI*2});};
+  [[80,G-55,5],[300,G-165,3],[480,G-245,3],[740,G-185,4],[940,G-295,3],
+   [1200,G-195,3],[1400,G-295,3],[1580,G-225,3],[1820,G-175,4],
+   [2020,G-265,3],[2220,G-355,3],[2440,G-205,3],[2660,G-315,3],
+   [2900,G-245,4],[3080,G-195,3],[3480,G-215,3],[3720,G-195,3],
+   [3920,G-295,3],[4120,G-215,3],[4310,G-175,3],[4490,G-255,3]
+  ].forEach(a=>addRow(...a));
+
+  // Enemies
+  const enms=[];
+  const mkE=(x,y,mn,mx)=>enms.push({x,y,w:28,h:28,vx:1.3,vy:0,minX:mn,maxX:mx,alive:true,af:0,at:0});
+  [
+   [360,G-28,280,620],[850,G-28,690,1100],[1240,G-28,1140,1700],
+   [1450,G-28,1300,1720],[1920,G-28,1760,2250],[2330,G-28,2270,2960],
+   [1390,G-240-28,1380,1470],[2010,G-210-28,2000,2090],
+   [3100,G-28,3010,3530],[3620,G-28,3550,4090],[4200,G-28,4110,4830],
+   [3710,G-140-28,3700,3820],
+  ].forEach(a=>mkE(...a));
+
+  goalX=4660;
+  return {plats,clist,enms};
+}
+
+/* ══════════════════════════════════════════════
+   START / RESET
+══════════════════════════════════════════════ */
+function startGame(){
+  score=0; coins=0; lives=3; tick=0; camX=0;
+  particles=[];
+  const lv=buildLevel();
+  platforms=lv.plats; coinList=lv.clist; enemies=lv.enms;
+  player=mkPlayer();
+  hudUpdate();
+  showOv(null);
+  phase='play';
+}
+
+function mkPlayer(){
+  return{
+    x:60, y:GROUND_Y-40, w:26, h:38,
+    vx:0, vy:0, onGnd:false,
+    dir:1,        // 1=right, -1=left
+    invFrames:0,
+    walkFrame:0, walkTimer:0,
+    dead:false,
+  };
+}
+
+/* ══════════════════════════════════════════════
+   COLLISION — AABB
+══════════════════════════════════════════════ */
+function overlap(a,b){ return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y; }
+
+function resolve(e,p){
+  const ox=Math.min(e.x+e.w,p.x+p.w)-Math.max(e.x,p.x);
+  const oy=Math.min(e.y+e.h,p.y+p.h)-Math.max(e.y,p.y);
+  if(ox<oy){
+    e.x+=(e.x+e.w/2<p.x+p.w/2)?-ox:ox;
+    e.vx=0;
+  } else {
+    if(e.y+e.h/2<p.y+p.h/2){e.y-=oy;e.vy=0;e.onGnd=true;}
+    else{e.y+=oy;if(e.vy<0)e.vy=0;}
+  }
+}
+
+/* ══════════════════════════════════════════════
+   PARTICLES
+══════════════════════════════════════════════ */
+function burst(x,y,col,n=8){
+  for(let i=0;i<n;i++){
+    const a=(Math.PI*2*i/n)+Math.random()*.5;
+    const s=2+Math.random()*3;
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,life:1,decay:.04+Math.random()*.03,r:2+Math.random()*3,c:col});
+  }
+}
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.15; p.life-=p.decay;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+function drawParticles(cx){
+  for(const p of particles){
+    ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=p.c;
+    ctx.beginPath();
+    ctx.arc(p.x-cx,p.y,p.r,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+/* ══════════════════════════════════════════════
+   PLAYER UPDATE
+══════════════════════════════════════════════ */
+function updatePlayer(){
+  const pl=player;
+  if(KEY.left) { pl.vx=-SPD; pl.dir=-1; }
+  else if(KEY.right){ pl.vx=SPD;  pl.dir=1;  }
+  else pl.vx*=pl.onGnd?GFRICTION:FRICTION;
+
+  if(KEY.jump&&!KEY.jumpEaten&&pl.onGnd){
+    pl.vy=JUMP_V; pl.onGnd=false; KEY.jumpEaten=true;
+    burst(pl.x+pl.w/2,pl.y+pl.h,'#ffffff',5);
+  }
+
+  pl.vy+=G;
+  if(pl.vy>16) pl.vy=16;
+
+  pl.x+=pl.vx; pl.y+=pl.vy;
+
+  if(pl.x<0){pl.x=0;pl.vx=0;}
+  if(pl.x+pl.w>WORLD_W) pl.x=WORLD_W-pl.w;
+
+  pl.onGnd=false;
+  for(const p of platforms) if(overlap(pl,p)) resolve(pl,p);
+
+  // fell off world
+  if(pl.y>BASE_H+100) loseLife();
+
+  if(pl.invFrames>0) pl.invFrames--;
+
+  // walk animation
+  if(pl.onGnd&&Math.abs(pl.vx)>0.4){
+    pl.walkTimer++;
+    if(pl.walkTimer>7){pl.walkTimer=0;pl.walkFrame=(pl.walkFrame+1)%4;}
+  } else pl.walkFrame=0;
+}
+
+/* ══════════════════════════════════════════════
+   ENEMY UPDATE
+══════════════════════════════════════════════ */
+function updateEnemies(){
+  const pl=player;
+  for(const e of enemies){
+    if(!e.alive) continue;
+    e.x+=e.vx;
+    if(e.x<=e.minX||e.x+e.w>=e.maxX){e.vx*=-1; e.x=Math.max(e.minX,Math.min(e.x,e.maxX-e.w));}
+    e.vy=(e.vy||0)+G; if(e.vy>16) e.vy=16;
+    e.y+=e.vy;
+    e.onGnd=false;
+    for(const p of platforms) if(overlap(e,p)) resolve(e,p);
+    if(e.y>BASE_H+100){e.alive=false;continue;}
+    e.at++; if(e.at>10){e.at=0;e.af=(e.af+1)%2;}
+
+    // player collision
+    if(pl.invFrames===0&&overlap(pl,e)){
+      if(pl.vy>0&&pl.y+pl.h<e.y+14){
+        // stomp
+        e.alive=false; pl.vy=JUMP_V*.65;
+        score+=200; hudUpdate();
+        burst(e.x+e.w/2,e.y,'#ff4d6a',10);
+      } else {
+        loseLife();
+      }
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════
+   COIN UPDATE
+══════════════════════════════════════════════ */
+function updateCoins(){
+  const pl=player;
+  for(const c of coinList){
+    if(c.got) continue;
+    if(overlap(pl,c)){
+      c.got=true; coins++; score+=100; hudUpdate();
+      burst(c.x+9,c.y+9,'#ffe033',7);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════
+   LOSE LIFE
+══════════════════════════════════════════════ */
+function loseLife(){
+  if(player.invFrames>0) return;
+  lives--;
+  hudUpdate();
+  if(lives<=0){
+    phase='over';
+    document.getElementById('ov-score').textContent=score;
+    showOv('ov-over');
+    return;
+  }
+  // respawn
+  player.x=60; player.y=GROUND_Y-40;
+  player.vx=0; player.vy=0;
+  player.invFrames=INV_FRAMES;
+  camX=0;
+}
+
+/* ══════════════════════════════════════════════
+   CAMERA
+══════════════════════════════════════════════ */
+function updateCamera(){
+  const target=player.x-BASE_W*.35;
+  camX+=(target-camX)*.12;
+  camX=Math.max(0,Math.min(camX,WORLD_W-BASE_W));
+}
+
+/* ══════════════════════════════════════════════
+   WIN CHECK
+══════════════════════════════════════════════ */
+function checkWin(){
+  if(player.x>goalX-20){
+    phase='win';
+    document.getElementById('ov-wscore').textContent=score;
+    showOv('ov-win');
+  }
+}
+
+/* ══════════════════════════════════════════════
+   DRAW BACKGROUND
+══════════════════════════════════════════════ */
+function drawBG(){
+  // Sky
+  const grd=ctx.createLinearGradient(0,0,0,BASE_H);
+  grd.addColorStop(0,'#1a1040'); grd.addColorStop(1,'#0d3080');
+  ctx.fillStyle=grd; ctx.fillRect(0,0,BASE_W,BASE_H);
+
+  // Stars (parallax 0.05)
+  const so=camX*.05;
+  ctx.fillStyle='rgba(255,255,255,0.75)';
+  for(let i=0;i<80;i++){
+    const sx=((i*97+13)%BASE_W+(so*0.3))%BASE_W;
+    const sy=((i*43+7 )%(BASE_H*.5));
+    ctx.fillRect(sx,sy,i%3===0?2:1,i%3===0?2:1);
+  }
+
+  // Far hills (parallax 0.18)
+  const ho=camX*.18;
+  ctx.fillStyle='rgba(30,15,80,0.8)';
+  ctx.beginPath(); ctx.moveTo(0,BASE_H*.78);
+  for(let x=0;x<=BASE_W+60;x+=30){
+    const hx=x-(ho%BASE_W);
+    const hy=BASE_H*.78-Math.sin(hx/120)*50-Math.sin(hx/55)*25;
+    x===0?ctx.moveTo(hx,hy):ctx.lineTo(hx,hy);
+  }
+  ctx.lineTo(BASE_W,BASE_H); ctx.lineTo(0,BASE_H); ctx.closePath(); ctx.fill();
+
+  // Clouds (parallax 0.35)
+  const co=camX*.35;
+  ctx.fillStyle='rgba(255,255,255,0.10)';
+  [.05,.22,.44,.66,.88,1.1,1.35].forEach((t,i)=>{
+    const cx=((t*BASE_W*1.4-co)%(BASE_W*1.4)+BASE_W*1.4)%(BASE_W*1.4)-100;
+    const cy=BASE_H*.13+(i%3)*46;
+    const r=45+(i%3)*18;
+    cloud(cx,cy,r);
+  });
+}
+function cloud(x,y,r){
+  ctx.beginPath();
+  ctx.arc(x,    y,   r,  0,Math.PI*2);
+  ctx.arc(x+r,  y-8, r*.75,0,Math.PI*2);
+  ctx.arc(x+r*2,y,   r*.85,0,Math.PI*2);
+  ctx.fill();
+}
+
+/* ══════════════════════════════════════════════
+   DRAW PLATFORMS
+══════════════════════════════════════════════ */
+function drawPlatforms(){
+  for(const p of platforms){
+    const sx=p.x-camX;
+    if(sx+p.w<0||sx>BASE_W) continue;
+    // body
+    ctx.fillStyle=p.c; ctx.fillRect(sx,p.y,p.w,p.h);
+    // top strip
+    ctx.fillStyle=p.top; ctx.fillRect(sx,p.y,p.w,8);
+    // highlight
+    ctx.fillStyle='rgba(255,255,255,0.18)'; ctx.fillRect(sx,p.y,p.w,2);
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(sx,p.y+p.h-4,p.w,4);
+    // brick lines on thick ground platforms
+    if(p.h>TILE){
+      ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=1;
+      for(let bx=sx;bx<sx+p.w;bx+=TILE)
+        for(let by=p.y+8;by<p.y+p.h;by+=16)
+          ctx.strokeRect(bx,by,TILE,16);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════
+   DRAW COINS
+══════════════════════════════════════════════ */
+function drawCoins(){
+  for(const c of coinList){
+    if(c.got) continue;
+    const sx=c.x-camX;
+    if(sx+c.w<0||sx>BASE_W) continue;
+    const bob=Math.sin(tick*.06+c.bob)*3.5;
+    // glow
+    ctx.shadowColor='#ffe033'; ctx.shadowBlur=10;
+    // outer
+    ctx.fillStyle='#ffe033';
+    ctx.beginPath(); ctx.ellipse(sx+9,c.y+9+bob,9,9,0,0,Math.PI*2); ctx.fill();
+    // inner shine
+    ctx.fillStyle='#fffacc';
+    ctx.beginPath(); ctx.ellipse(sx+6,c.y+6+bob,3,4,0,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   DRAW ENEMIES — red Goomba-style
+══════════════════════════════════════════════ */
+function drawEnemies(){
+  for(const e of enemies){
+    if(!e.alive) continue;
+    const sx=e.x-camX;
+    if(sx+e.w<0||sx>BASE_W) continue;
+    const W=e.w, H=e.h;
+    // body
+    ctx.fillStyle='#c0392b';
+    ctx.beginPath(); ctx.ellipse(sx+W/2,e.y+H*.55,W*.55,H*.48,0,0,Math.PI*2); ctx.fill();
+    // feet
+    ctx.fillStyle='#7b241c';
+    const fo=e.af===0?-3:3;
+    ctx.fillRect(sx+3,       e.y+H-9+fo,10,9);
+    ctx.fillRect(sx+W-13,    e.y+H-9-fo,10,9);
+    // eyebrows (angled)
+    ctx.fillStyle='#2c0a0a';
+    ctx.fillRect(sx+3, e.y+5, W-6, 3);
+    // eyes
+    const eyeX=e.vx>0?sx+W-13:sx+3;
+    ctx.fillStyle='#fff'; ctx.fillRect(eyeX,   e.y+9,8,6);
+    ctx.fillStyle='#000'; ctx.fillRect(eyeX+(e.vx>0?4:1),e.y+10,4,4);
+    // angry pupils
+    ctx.fillStyle='#ff6b6b';
+    ctx.fillRect(sx+4,e.y+3,W-8,3);
+  }
+}
+
+/* ══════════════════════════════════════════════
+   DRAW PLAYER — detailed pixel character
+══════════════════════════════════════════════ */
+function drawPlayer(){
+  const pl=player;
+  // blink when invincible
+  if(pl.invFrames>0&&Math.floor(tick/4)%2===0) return;
+
+  const sx=pl.x-camX;
+  const sy=pl.y;
+  const W=pl.w, H=pl.h;
+
+  ctx.save();
+  ctx.translate(sx+W/2, sy+H/2);
+  if(pl.dir<0) ctx.scale(-1,1);   // flip for left movement
+  const x=-W/2, y=-H/2;
+
+  // ── Hat ──
+  ctx.fillStyle='#e74c3c';
+  ctx.fillRect(x-3,  y,     W+6, 11);   // brim
+  ctx.fillRect(x+3,  y-10,  W-4, 11);   // top
+  // hat highlight
+  ctx.fillStyle='rgba(255,255,255,0.22)';
+  ctx.fillRect(x-3,y,W+6,2);
+
+  // ── Face ──
+  ctx.fillStyle='#f5cba7';
+  ctx.fillRect(x,    y+11, W, 13);
+
+  // ── Eye ──
+  ctx.fillStyle='#1a1a2e';
+  ctx.fillRect(x+W-10, y+14, 5, 5);
+  ctx.fillStyle='#fff';
+  ctx.fillRect(x+W-9,  y+14, 2, 2);
+
+  // ── Moustache ──
+  ctx.fillStyle='#5d4037';
+  ctx.fillRect(x+2,  y+20, W-4, 3);
+  ctx.fillRect(x,    y+22, W/2, 2);
+  ctx.fillRect(x+W/2,y+22, W/2, 2);
+
+  // ── Body / overalls ──
+  ctx.fillStyle='#2980b9';
+  ctx.fillRect(x,    y+24, W, H-24);
+
+  // ── Overalls bib ──
+  ctx.fillStyle='#1a5276';
+  ctx.fillRect(x+5,  y+24, W-10, 10);
+
+  // ── Buttons ──
+  ctx.fillStyle='rgba(255,255,255,0.5)';
+  ctx.fillRect(x+W/2-5,y+27,3,3);
+  ctx.fillRect(x+W/2+2,y+27,3,3);
+
+  // ── Arms ──
+  ctx.fillStyle='#e67e22';
+  ctx.fillRect(x-5,  y+24, 6, 14);  // left arm
+  ctx.fillRect(x+W-1,y+24, 6, 14);  // right arm
+  // gloves
+  ctx.fillStyle='#fff';
+  ctx.fillRect(x-6,  y+35, 8, 6);
+  ctx.fillRect(x+W-2,y+35, 8, 6);
+
+  // ── Legs (walk cycle) ──
+  const lOff= pl.onGnd ? Math.sin(tick*.3)*5 : 0;
+  ctx.fillStyle='#e74c3c';
+  ctx.fillRect(x+2,      y+H-15+lOff,  11, 15);
+  ctx.fillRect(x+W-13,   y+H-15-lOff,  11, 15);
+  // shoes
+  ctx.fillStyle='#2c1a0e';
+  ctx.fillRect(x,        y+H-4+lOff,   13, 5);
+  ctx.fillRect(x+W-14,   y+H-4-lOff,   15, 5);
+  // shoe shine
+  ctx.fillStyle='rgba(255,255,255,0.2)';
+  ctx.fillRect(x+1,      y+H-4+lOff,   4,  2);
+  ctx.fillRect(x+W-13,   y+H-4-lOff,   4,  2);
+
+  ctx.restore();
+
+  // drop shadow
+  ctx.fillStyle='rgba(0,0,0,0.18)';
+  ctx.beginPath(); ctx.ellipse(sx+W/2,sy+H+1,W/2,4,0,0,Math.PI*2); ctx.fill();
+}
+
+/* ══════════════════════════════════════════════
+   DRAW GOAL FLAG
+══════════════════════════════════════════════ */
+function drawGoal(){
+  const fx=goalX-camX;
+  if(fx<-40||fx>BASE_W+40) return;
+  const fy=GROUND_Y;
+  // pole
+  ctx.fillStyle='#bdc3c7';
+  ctx.fillRect(fx-3,fy-160,6,170);
+  // flag wave
+  const wave=Math.sin(tick*.09)*7;
+  ctx.fillStyle='#27c93f';
+  ctx.beginPath();
+  ctx.moveTo(fx+3,  fy-155);
+  ctx.lineTo(fx+50, fy-140+wave);
+  ctx.lineTo(fx+3,  fy-120);
+  ctx.closePath(); ctx.fill();
+  // star on flag
+  ctx.fillStyle='#ffe033';
+  ctx.font='bold 13px serif'; ctx.fillText('★',fx+10,fy-133+wave);
+  // base
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(fx-10,fy-3,20,8);
+}
+
+/* ══════════════════════════════════════════════
+   PROGRESS BAR (minimap)
+══════════════════════════════════════════════ */
+function drawProgress(){
+  const barW=140,barH=8;
+  const bx=BASE_W-barW-14, by=BASE_H-18;
+  ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fillRect(bx,by,barW,barH);
+  const pct=Math.min(player.x/(WORLD_W-50),1);
+  ctx.fillStyle='#27c93f'; ctx.fillRect(bx,by,barW*pct,barH);
+  ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=1; ctx.strokeRect(bx,by,barW,barH);
+  ctx.fillStyle='#ffe033'; ctx.font='5px "Press Start 2P",monospace';
+  ctx.fillText('LEVEL',bx,by-3);
+}
+
+/* ══════════════════════════════════════════════
+   MAIN LOOP
+══════════════════════════════════════════════ */
+let lastTS=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  const raw=ts-lastTS; lastTS=ts;
+  const dt=Math.min(raw/16.67,3);
+
+  if(phase==='play'){
+    tick++;
+    updatePlayer();
+    updateEnemies();
+    updateCoins();
+    updateParticles();
+    updateCamera();
+    checkWin();
+  }
+
+  /* ── Draw ── */
+  drawBG();
+  drawPlatforms();
+  drawGoal();
+  drawCoins();
+  drawEnemies();
+  drawPlayer();
+  drawParticles(camX);
+  drawProgress();
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+HTMLEOF
